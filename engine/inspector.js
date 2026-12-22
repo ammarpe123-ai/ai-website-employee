@@ -118,10 +118,12 @@ export async function inspectSite(input, options = {}) {
   const visited = new Set();
   const pages = [];
   const findings = [];
+  let robotsBody = "";
   try {
     const robotsUrl = new URL("/robots.txt", start);
     const robots = await requestPage(robotsUrl, limits);
     if (robots.response.status >= 200 && robots.response.status < 300) {
+      robotsBody = robots.body;
       for (let i = queue.length - 1; i >= 0; i--) {
         if (robotsDisallows(robots.body, new URL(queue[i]).pathname)) queue.splice(i, 1);
       }
@@ -158,7 +160,7 @@ export async function inspectSite(input, options = {}) {
         for (const match of result.body.matchAll(/<a\b[^>]*href\s*=\s*["']([^"'#]+)["'][^>]*>/gi)) {
           try {
             const link = new URL(decodeHtmlEntities(match[1]), current);
-            if (link.origin === origin && ["http:", "https:"].includes(link.protocol) && !visited.has(link.href) && !queue.includes(link.href)) queue.push(link.href);
+            if (link.origin === origin && ["http:", "https:"].includes(link.protocol) && !robotsDisallows(robotsBody, link.pathname) && !visited.has(link.href) && !queue.includes(link.href)) queue.push(link.href);
           } catch { /* malformed link: ignored */ }
         }
       }
