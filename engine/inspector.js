@@ -95,6 +95,20 @@ async function requestPage(url, { timeoutMs, maxBytes, fetchImpl }) {
   } finally { clearTimeout(timer); }
 }
 
+function robotsDisallows(body, pathname) {
+  let applies = false;
+  const rules = [];
+  for (const raw of body.split(/\\r?\\n/)) {
+    const line = raw.replace(/#.*/, "").trim();
+    if (!line || !line.includes(":")) continue;
+    const [key, ...rest] = line.split(":");
+    const value = rest.join(":").trim();
+    if (key.trim().toLowerCase() === "user-agent") applies = value === "*" || value.toLowerCase() === "aiwebsiteemployee";
+    if (key.trim().toLowerCase() === "disallow" && applies && value) rules.push(value);
+  }
+  return rules.some(rule => pathname.startsWith(rule));
+}
+
 export async function inspectSite(input, options = {}) {
   const limits = { maxPages: 10, timeoutMs: 10000, maxBytes: MAX_HTML_BYTES, delayMs: 350, ...options };
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
@@ -104,6 +118,21 @@ export async function inspectSite(input, options = {}) {
   const visited = new Set();
   const pages = [];
   const findings = [];
+  try {
+    const robotsUrl = new URL("/robots.txt", start);
+    const robots = await requestPage(robotsUrl, limits);
+    if (robots.response.status >= 200 && robots.response.status < 300) {
+      for (let i = queue.length - 1; i >= 0; i--) {
+        if (robotsDisallows(robots.body, new URL(queue[i]).pathname)) queue.splice(i, 1);
+      }
+    } else if (robots.response.status !== 404) {
+      findings.push({ id: "robots-unavailable", code: "robots-unavailable", severity: "warning", url: robotsUrl.href, message: "Could not confirm crawl permissions from robots.txt.", evidence: `HTTP ${robots.response.status}`, recommendation: "Review robots.txt and retry before crawling." });
+      return { tool: "AI Website Employee", version: "0.1.0", target: origin, generatedAt: new Date().toISOString(), limits: { maxPages: limits.maxPages, timeoutMs: limits.timeoutMs, maxBytes: limits.maxBytes }, pages, findings, summary: { pagesInspected: 0, findings: findings.length, errors: 0, warnings: 1, info: 0 } };
+    }
+  } catch (error) {
+    findings.push({ id: "robots-unavailable", code: "robots-unavailable", severity: "warning", url: new URL("/robots.txt", start).href, message: "Could not confirm crawl permissions from robots.txt.", evidence: error.message, recommendation: "Review robots.txt and retry before crawling." });
+    return { tool: "AI Website Employee", version: "0.1.0", target: origin, generatedAt: new Date().toISOString(), limits: { maxPages: limits.maxPages, timeoutMs: limits.timeoutMs, maxBytes: limits.maxBytes }, pages, findings, summary: { pagesInspected: 0, findings: findings.length, errors: 0, warnings: 1, info: 0 } };
+  }
   while (queue.length && pages.length < limits.maxPages) {
     const next = queue.shift();
     if (visited.has(next)) continue;
