@@ -1,10 +1,16 @@
-name: CI
+name: CI and Site Inspection
 
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      target_url:
+        description: "Public website URL to inspect (read-only)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -18,3 +24,16 @@ jobs:
         with:
           node-version: 20
       - run: npm test
+      - name: Inspect requested website
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.target_url != '' }}
+        run: |
+          mkdir -p reports
+          npm run inspect -- "${{ inputs.target_url }}" > reports/inspection.json
+      - name: Upload inspection report
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.target_url != '' && always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: website-inspection-report
+          path: reports/inspection.json
+          if-no-files-found: warn
+          retention-days: 7
