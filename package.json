@@ -1,0 +1,12 @@
+{
+  "name": "ai-website-employee",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Safety-first read-only website inspection MVP",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "inspect": "node engine/cli.js",
+    "test": "node --test"
+  }
+}
